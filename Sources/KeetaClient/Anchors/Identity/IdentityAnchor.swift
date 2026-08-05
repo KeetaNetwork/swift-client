@@ -15,6 +15,14 @@ public final class IdentityAnchor: Anchor {
     public enum Operation: String, OperationIdentifiable {
         case createVerification
         case getCertificates
+        case getStatus
+
+        public var isOptional: Bool {
+            switch self {
+            case .createVerification, .getCertificates: return false
+            case .getStatus: return true
+            }
+        }
     }
     
     public let name: String
@@ -102,6 +110,30 @@ public final class IdentityAnchor: Anchor {
         
         return try response.results.map { try Certificate.create(from: $0.certificate, intermediates: $0.intermediates) }
     }
+
+    /// Retrieve the verification status for a verification.
+    public func status(for verificationId: String, account: Account) async throws -> VerificationStatus {
+        guard account.canSign else { throw IdentityAnchorError.accountMissingPrivateKey }
+
+        let url = try url(for: .getStatus, parameters: ["id": verificationId])
+
+        let signed = try AnchorSigning.sign(account: account, data: [])
+
+        let query: [String: String] = [
+            "account": account.publicKeyString,
+            "signed.nonce": signed.nonce,
+            "signed.timestamp": signed.timestamp,
+            "signed.signature": signed.signature
+        ]
+
+        let endpoint = KeetaEndpoint(url: url.absoluteString, method: .get, query: query)
+
+        let response: GetStatusResponse = try await sendRequest(to: endpoint, decoder: JSONDecoder())
+
+        guard response.ok else { throw IdentityAnchorError.responseNotOk }
+
+        return VerificationStatus(status: response.status, requiresManualVerification: response.requiresManualVerification)
+    }
 }
 
 // MARK: Responses
@@ -116,4 +148,10 @@ struct CreateVerificationResponse: Decodable {
 struct VerificationCertificatesResponse: Decodable {
     let ok: Bool
     let results: [CertificateResponse]
+}
+
+struct GetStatusResponse: Decodable {
+    let ok: Bool
+    let status: KYCVerificationStatus
+    let requiresManualVerification: Bool?
 }

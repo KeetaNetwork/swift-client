@@ -20,3 +20,21 @@ public enum KYCRedirectStatus: String {
         self = parsed
     }
 }
+
+public enum KYCVerificationStatus: String, Codable, CaseIterable {
+    case passed = "pass"
+    case failed = "fail"
+    case incomplete
+    case pending
+    case error
+}
+
+public struct VerificationStatus: Codable {
+    public let status: KYCVerificationStatus
+    public let requiresManualVerification: Bool?
+
+    public init(status: KYCVerificationStatus, requiresManualVerification: Bool? = nil) {
+        self.status = status
+        self.requiresManualVerification = requiresManualVerification
+    }
+}
