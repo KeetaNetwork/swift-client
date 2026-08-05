@@ -15,6 +15,16 @@ public struct TokenAmount: Equatable, Sendable {
     }
 }
 
+public extension TokenAmount {
+    func amount(for tokenInfo: TokenInfo) -> Double? {
+        amount(decimals: tokenInfo.decimalPlaces)
+    }
+    
+    func amount(decimals: Int) -> Double? {
+        NumbersConverter.fromBigIntToDouble(raw, decimals: decimals)
+    }
+}
+
 public extension TokenInfo {
     func amount(_ value: Double) -> TokenAmount {
         TokenAmount(value, decimals: decimalPlaces)

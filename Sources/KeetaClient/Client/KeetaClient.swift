@@ -356,7 +356,7 @@ public final class KeetaClient {
     // MARK: Token Management
     
     public func createToken(
-        name: String, supply: TokenAmount, decimals: Int = 9, description: String = "", icon: TokenIcon? = nil, feeAccount: Account? = nil
+        name: String, supply: TokenAmount, decimals: Int = 9, description: String = "", icon: Icon? = nil, feeAccount: Account? = nil
     ) async throws -> Account {
         guard let account else { throw KeetaClientError.missingAccount }
         return try await createToken(
@@ -370,7 +370,7 @@ public final class KeetaClient {
         supply: TokenAmount,
         decimals: Int = 9,
         description: String = "",
-        icon: TokenIcon? = nil,
+        icon: Icon? = nil,
         feeAccount: Account? = nil
     ) async throws -> Account {
         let accountHeadblock = try await api.balance(for: account).currentHeadBlock
@@ -423,9 +423,8 @@ public final class KeetaClient {
         }
         
         let accountInfo = try await api.accountInfo(for: account)
-        
-        // Tokens without supply or decimal places meta data are considered invalid
-        let metaData = try MetaData.create(from: accountInfo.metadata)
+
+        let metaData = try MetaData.create(fromTokenMetadata: accountInfo.metadata)
         
         guard let supply = accountInfo.supply else {
             throw KeetaClientError.noTokenSupply
@@ -510,22 +509,14 @@ public final class KeetaClient {
         signer: Account? = nil,
         feeAccount: Account? = nil
     ) async throws -> PublishResult {
-        let modifyPermission = ModifyPermissionsOperation(
-            principal: principal,
-            method: .set,
-            permission: Permission(baseFlags: flags).withAccess()
+        let modifyBlock = try await BlockBuilder.grantPermissionsBlock(
+            flags: flags,
+            account: account,
+            to: principal,
+            signer: signer,
+            api: api
         )
-        
-        let accountHeadblock = try await api.balance(for: account).currentHeadBlock
-
-        let modifyBlock = try BlockBuilder()
-            .start(from: accountHeadblock, network: config.network.id)
-            .add(account: account)
-            .add(signer: signer)
-            .add(operation: modifyPermission)
-            .seal()
-        
-        return try await api.publish(blocks: [modifyBlock], feeAccount: feeAccount ?? self.feeAccount ?? account)
+        return try await api.publish(blocks: [modifyBlock], signer: signer, feeAccount: feeAccount ?? self.feeAccount ?? account)
     }
     
     @discardableResult
@@ -571,22 +562,14 @@ public final class KeetaClient {
         signer: Account? = nil,
         feeAccount: Account? = nil
     ) async throws -> PublishResult {
-        let modifyPermission = ModifyPermissionsOperation(
-            principal: principal,
-            method: .subtract,
-            permission: Permission(baseFlags: flags)
+        let modifyBlock = try await BlockBuilder.removePermissionsBlock(
+            flags: flags,
+            account: account,
+            from: principal,
+            signer: signer,
+            api: api
         )
-        
-        let accountHeadblock = try await api.balance(for: account).currentHeadBlock
-
-        let modifyBlock = try BlockBuilder()
-            .start(from: accountHeadblock, network: config.network.id)
-            .add(account: account)
-            .add(signer: signer)
-            .add(operation: modifyPermission)
-            .seal()
-        
-        return try await api.publish(blocks: [modifyBlock], feeAccount: feeAccount ?? self.feeAccount ?? account)
+        return try await api.publish(blocks: [modifyBlock], signer: signer, feeAccount: feeAccount ?? self.feeAccount ?? account)
     }
     
     // MARK: Helper

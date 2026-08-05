@@ -14,7 +14,9 @@ extension HTTPClient {
         do {
             return try await sendRequest(to: endpoint, decoder: decoder)
         } catch RequestError<Error>.invalidResponse(let statusCode, let response) {
-            guard let response, let data = response.data(using: .utf8) else {
+            // Surface non-JSON bodies (typically gateway error pages like "upstream request timeout")
+            // as invalidResponse so the raw body is visible without a wrapping DecodingError.
+            guard let response, response.looksLikeJSON, let data = response.data(using: .utf8) else {
                 throw RequestError<E>.invalidResponse(statusCode: statusCode, response)
             }
             
@@ -47,7 +49,19 @@ extension HTTPClient {
         var components = URLComponents(url: try endpoint.url, resolvingAgainstBaseURL: false)!
         
         if !endpoint.query.isEmpty {
-            components.queryItems = endpoint.query.map { URLQueryItem(name: $0.key, value: $0.value) }
+            // `URLQueryItem` leaves `+` and `/` unencoded in query values because they're
+            // valid query chars per RFC 3986, but the server decodes query strings as
+            // application/x-www-form-urlencoded, where `+` becomes a space — which corrupts
+            // base64-encoded signatures. Encode strictly against the RFC 3986 unreserved set.
+            let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+            let queryString = endpoint.query
+                .map { key, value in
+                    let k = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+                    let v = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+                    return "\(k)=\(v)"
+                }
+                .joined(separator: "&")
+            components.percentEncodedQuery = queryString
         }
         
         guard let url = components.url else {
@@ -84,15 +98,24 @@ extension HTTPClient {
         switch response.statusCode {
         case 200...299:
             return data
-        case 401:
-            throw RequestError<Error>.unauthorized
         default:
+            // Only log genuinely unexpected failures (5xx / non-HTTP).
+            // 4xx responses are structured server outcomes the caller interprets
             #if DEBUG
-            print("REQUEST: \(request)")
-            print("RESPONSE \(response.statusCode): \(String(describing: String(data: data, encoding: .utf8)))")
+            if !(400...499).contains(response.statusCode) {
+                print("REQUEST: \(request)")
+                print("RESPONSE \(response.statusCode): \(String(describing: String(data: data, encoding: .utf8)))")
+            }
             #endif
             
             throw RequestError<Error>.invalidResponse(statusCode: response.statusCode, String(data: data, encoding: .utf8))
         }
+    }
+}
+
+private extension String {
+    var looksLikeJSON: Bool {
+        let first = trimmingCharacters(in: .whitespacesAndNewlines).first
+        return first == "{" || first == "["
     }
 }

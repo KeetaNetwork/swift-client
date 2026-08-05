@@ -35,26 +35,26 @@ let client = KeetaClient(network: .test, account: account)
 // 3. Get KTA test tokens from the faucet: https://faucet.test.keeta.com
 
 // 4. Create a new token with an initial supply
-let newToken = try await client.createToken(name: "DEMO", supply: BigInt(100))
+let newToken = try await client.createToken(name: "DEMO", supply: TokenAmount(raw: 100))
 
 // 5. Send some of minted tokens to the generated account
 // ℹ️ Token accounts can't sign transactions — use the owner (account) as signer
 let options = Options(signer: account)
-try await client.send(amount: BigInt(10), from: newToken, to: account, token: newToken, options: options)        
+try await client.send(amount: TokenAmount(raw: 10), from: newToken, to: account, token: newToken, options: options)
 
 // 6. Check the account's balance
 let accountBalance = try await client.balance()
-print("Account Balance:", accountBalance.rawBalances[newToken.publicKeyString] ?? "0") // 10
+print("Account Balance:", accountBalance.rawBalances[newToken.publicKeyString] ?? 0) // 10
 
 // 7. Create a second account from the same seed with a different index
 let recipient = try AccountBuilder.create(fromSeed: seed, index: 1)
 
 // 8. Send tokens from the funded account to the new recipient
-try await client.send(amount: BigInt(5), to: recipient, token: newToken)
+try await client.send(amount: TokenAmount(raw: 5), to: recipient, token: newToken)
 
 // 9.Check the recipient's balance
 let recipientBalance = try await client.balance(of: recipient)
-print("Recipient Balance:", recipientBalance.rawBalances[newToken.publicKeyString] ?? "0") // 5
+print("Recipient Balance:", recipientBalance.rawBalances[newToken.publicKeyString] ?? 0) // 5
 
 // 10. List account transactions
 let transactions = try await client.transactions()
@@ -63,8 +63,8 @@ print("Transactions:", transactions) // [ -5 tokens sent, +10 tokens received ]
 // 11. Token swap between the two accounts
 try await client.swap(
     with: recipient,
-    offer: .init(amount: BigInt(1), token: newToken),
-    ask: .init(amount: BigInt(5), token: newToken)
+    offer: .init(amount: TokenAmount(raw: 1), token: newToken),
+    ask: .init(amount: TokenAmount(raw: 5), token: newToken)
 )
 ```
 
@@ -128,7 +128,7 @@ let config: NetworkConfig = try .create(for: .test)
 let sendBlock = try BlockBuilder()
         .start(from: nil, network: config.network)
         .add(account: senderAccount) // the block will be added to it's chain
-        .add(operation: SendOperation(amount: 10, to: recipientAccount, token: baseToken))
+        .add(operation: SendOperation(amount: TokenAmount(raw: 10), to: recipientAccount, token: baseToken))
         .seal()
 
 let consecutiveBlock = try BlockBuilder()
