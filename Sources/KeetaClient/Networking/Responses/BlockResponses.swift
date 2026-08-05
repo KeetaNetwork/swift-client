@@ -10,6 +10,15 @@ struct PendingBlockResponse: Decodable {
     let block: BlockContentResponse?
 }
 
+struct AccountHeadInfoResponse: Decodable {
+    let block: BlockContentResponse?
+    let height: String?
+}
+
+struct SuccessorBlockResponse: Decodable {
+    let successorBlock: BlockContentResponse?
+}
+
 internal enum BlockContentResponse: Decodable {
     case v1(BlockContentResponseV1)
     case v2(BlockContentResponseV2)

@@ -15,6 +15,7 @@ public struct Options {
     public let feeToken: Account?
     public let memo: String?
     public let voteQuotes: [VoteQuote]?
+    public let autoRecovery: Bool
 
     public init(
         idempotency: String? = nil,
@@ -22,7 +23,8 @@ public struct Options {
         feeAccount: Account? = nil,
         feeToken: Account? = nil,
         memo: String? = nil,
-        voteQuotes: [VoteQuote]? = nil
+        voteQuotes: [VoteQuote]? = nil,
+        autoRecovery: Bool = true
     ) {
         self.idempotency = idempotency
         self.signer = signer
@@ -30,6 +32,7 @@ public struct Options {
         self.feeToken = feeToken
         self.memo = memo
         self.voteQuotes = voteQuotes
+        self.autoRecovery = autoRecovery
     }
 }
 
@@ -113,31 +116,46 @@ public final class KeetaClient {
         token: Account,
         options: Options? = nil
     ) async throws -> PublishResult {
-        let (sendBlock, balance) = try await buildSendBlock(
-            amount: amount, from: fromAccount, to: toAccount, token: token, options: options
-        )
-
-        let result = try await api.publish(blocks: [sendBlock], quotes: options?.voteQuotes) { voteStaple in
+        let feeBlockBuilder: (VoteStaple) async throws -> Block = { voteStaple in
             let accountToPayFees: Account
-            let feeAccountBalance: AccountBalance
-            
             if let feeAccount = options?.feeAccount ?? self.feeAccount,
                feeAccount.publicKeyString != fromAccount.publicKeyString {
                 accountToPayFees = feeAccount
-                feeAccountBalance = try await self.api.balance(for: feeAccount)
             } else {
                 accountToPayFees = fromAccount
-                feeAccountBalance = balance
             }
-            
-            let feeToken = try feeAccountBalance.selectFeeToken(for: voteStaple, baseToken: self.config.baseToken, preferredToken: options?.feeToken)
+
+            let feeAccountBalance = try await self.api.balance(for: accountToPayFees)
+            let selectedFeeToken = try feeAccountBalance.selectFeeToken(for: voteStaple, baseToken: self.config.baseToken, preferredToken: options?.feeToken)
 
             return try await BlockBuilder.feeBlock(
-                for: voteStaple, account: accountToPayFees, signer: options?.signer, feeToken: feeToken, network: self.config
+                for: voteStaple,
+                account: accountToPayFees,
+                signer: options?.signer,
+                feeToken: selectedFeeToken,
+                network: self.config
             )
         }
-        
-        return result
+
+        let buildBlocks: () async throws -> [Block] = {
+            let (sendBlock, _) = try await self.buildSendBlock(
+                amount: amount, from: fromAccount, to: toAccount, token: token, options: options
+            )
+            return [sendBlock]
+        }
+
+        return if options?.autoRecovery ?? true {
+            // recovery-aware using `buildBlocks`
+            try await api.publish(
+                quotes: options?.voteQuotes,
+                feeAccount: options?.feeAccount ?? self.feeAccount,
+                feeBlockBuilder: feeBlockBuilder,
+                buildBlocks: buildBlocks
+            )
+        } else {
+            // plain publish
+            try await api.publish(blocks: try await buildBlocks(), quotes: options?.voteQuotes, feeBlockBuilder: feeBlockBuilder)
+        }
     }
 
     // MARK: Vote Quotes
@@ -199,7 +217,7 @@ public final class KeetaClient {
             .add(idempotent: options?.idempotency)
             .add(signer: options?.signer)
             .seal()
-        
+
         return (sendBlock, balance)
     }
     
@@ -424,52 +442,31 @@ public final class KeetaClient {
     }
     
     // MARK: Account
-    
-    public enum RecoverResult {
-        case published(PublishResult)
-        case readyToPublish([Block], temporaryVotes: [Vote])
-    }
-    
+
     public func recoverAccount(publish: Bool = true, feeAccount: Account? = nil) async throws -> RecoverResult? {
         guard let account else { throw KeetaClientError.missingAccount }
         return try await recoverAccount(account, publish: publish, feeAccount: feeAccount)
     }
-    
+
     public func recoverAccount(
         _ account: Account, publish: Bool = true, feeAccount: Account? = nil
     ) async throws -> RecoverResult? {
-        guard let pendingBlock = try await api.pendingBlock(for: account) else { return nil }
-        
-        var temporaryVotes = try await api.recoverVotes(for: pendingBlock.hash)
-
-        do {
-            try await api.validateVotingWeightThreshold(votes: temporaryVotes)
-        } catch {
-            let existingIssuers = Set(temporaryVotes.map { $0.issuer.publicKeyString })
-            let additionalVotes = try await api.votes(for: [pendingBlock], type: .temporary(), excluding: existingIssuers)
-            temporaryVotes += additionalVotes
-        }
-
-        let feeAccount = feeAccount ?? self.feeAccount ?? account
-        
-        if publish {
-            let result = try await api.publish(blocks: [pendingBlock], temporaryVotes: temporaryVotes) {
-                try await BlockBuilder.feeBlock(for: $0, account: feeAccount, network: self.config)
-            }
-            return .published(result)
-        } else {
-            let blocksToPublish: [Block]
-            if temporaryVotes.requiresFees {
-                let recoveredStaple = try VoteStaple.create(from: temporaryVotes, blocks: [pendingBlock])
-                let fee = try await BlockBuilder.feeBlock(for: recoveredStaple, account: feeAccount, network: self.config)
-                blocksToPublish = [pendingBlock, fee]
-            } else {
-                blocksToPublish = [pendingBlock]
-            }
-            return .readyToPublish(blocksToPublish, temporaryVotes: temporaryVotes)
-        }
+        try await api.recoverAccount(
+            account,
+            feeAccount: feeAccount ?? self.feeAccount,
+            publish: publish
+        )
     }
-    
+
+    public func syncAccount(publish: Bool = true) async throws -> VoteStaple? {
+        guard let account else { throw KeetaClientError.missingAccount }
+        return try await api.syncAccount(account, publish: publish)
+    }
+
+    public func syncAccount(_ account: Account, publish: Bool = true) async throws -> VoteStaple? {
+        try await api.syncAccount(account, publish: publish)
+    }
+
     // MARK: Permissions
     
     @discardableResult

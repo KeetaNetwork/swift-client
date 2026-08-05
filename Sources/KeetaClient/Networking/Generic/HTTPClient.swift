@@ -24,7 +24,7 @@ extension HTTPClient {
             } catch {
                 throw RequestError<E>.unknownError(statusCode: statusCode, response: response, error: error)
             }
-            throw RequestError<E>.error(statusCode: statusCode, error: error)
+            throw RequestError<E>.error(statusCode: statusCode, error: error, body: data)
         } catch {
             throw error
         }
@@ -57,6 +57,9 @@ extension HTTPClient {
         var request = URLRequest(url: url)
         request.httpMethod = endpoint.method
         request.allHTTPHeaderFields = endpoint.header
+        if let timeout = endpoint.timeoutInterval {
+            request.timeoutInterval = timeout
+        }
 
         if let body = endpoint.body {
             guard JSONSerialization.isValidJSONObject(body) else {

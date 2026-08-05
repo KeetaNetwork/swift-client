@@ -8,6 +8,11 @@ public protocol Endpoint {
     var header: [String: String]? { get }
     var query: [String: String] { get }
     var body: JSON? { get }
+    var timeoutInterval: TimeInterval? { get }
+}
+
+public extension Endpoint {
+    var timeoutInterval: TimeInterval? { nil }
 }
 
 public enum RequestMethod: String {

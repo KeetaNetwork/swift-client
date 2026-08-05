@@ -1,21 +1,33 @@
 import Foundation
 
 struct KeetaEndpoint: Endpoint {
-    init(url: String, method: RequestMethod, header: [String : String]? = Self.defaultHeader, query: [String: String] = [:], body: JSON? = nil) {
+    init(
+        url: String,
+        method: RequestMethod,
+        header: [String : String]? = Self.defaultHeader,
+        query: [String: String] = [:],
+        body: JSON? = nil,
+        timeoutInterval: TimeInterval? = nil
+    ) {
         self.urlString = url
         self.method = method.value
         self.header = header
         self.query = query
         self.body = body
+        self.timeoutInterval = timeoutInterval
     }
-    
-    static let defaultHeader = ["content-type": "application/json"]
+
+    static let defaultHeader = [
+        "content-type": "application/json",
+        "accept": "application/json"
+    ]
 
     let urlString: String
     let method: String
     let header: [String: String]?
     let query: [String: String]
     let body: JSON?
+    let timeoutInterval: TimeInterval?
 
     var url: URL {
         get throws {
@@ -27,10 +39,10 @@ struct KeetaEndpoint: Endpoint {
     }
     
     static func temporaryVotes(
-        for blocks: [Block], quotes: [String: VoteQuote] = [:], from reps: [String: String]
+        for blocks: [Block], quotes: [String: VoteQuote] = [:], votes: [Vote]? = nil, from reps: [String: String]
     ) throws -> [Self] {
         try reps.map { pubKey, url in
-            let body = try VoteRequest(blocks: blocks, quote: quotes[pubKey], votes: nil).toJSON()
+            let body = try VoteRequest(blocks: blocks, quote: quotes[pubKey], votes: votes).toJSON()
             return .init(url: url + "/vote", method: .post, body: body)
         }
     }
@@ -40,8 +52,12 @@ struct KeetaEndpoint: Endpoint {
         return repBaseUrls.map { .init(url: $0 + "/vote", method: .post, body: body) }
     }
     
+    static func vote(for hash: String, side: LedgerSide, baseUrl: String) -> Self {
+        .init(url: baseUrl + "/vote/\(hash)", method: .get, query: ["side": side.rawValue])
+    }
+
     static func vote(for hash: String, side: LedgerSide, repBaseUrls: Set<String>) -> [Self] {
-        repBaseUrls.map { .init(url: $0 + "/vote/\(hash)", method: .get, query: ["side": side.rawValue]) }
+        repBaseUrls.map { vote(for: hash, side: side, baseUrl: $0) }
     }
     
     static func voteQuote(for blocks: [Block], repBaseUrls: Set<String>) throws -> [Self] {
@@ -81,6 +97,14 @@ struct KeetaEndpoint: Endpoint {
     static func block(for hash: String, side: LedgerSide?, baseUrl: String) -> Self {
         let path = "/node/ledger/block/\(hash)"
         return .init(url: baseUrl + path, method: .get, query: side.map { ["side": $0.rawValue] } ?? [:])
+    }
+
+    static func accountHead(for account: Account, baseUrl: String) -> Self {
+        .init(url: baseUrl + "/node/ledger/account/\(account.publicKeyString)/head", method: .get)
+    }
+
+    static func successorBlock(for hash: String, baseUrl: String) -> Self {
+        .init(url: baseUrl + "/node/ledger/block/\(hash)/successor", method: .get)
     }
     
     static func block(for account: Account, idempotent: String, side: LedgerSide, baseUrl: String) -> Self {

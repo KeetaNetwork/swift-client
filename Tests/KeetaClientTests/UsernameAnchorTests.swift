@@ -10,7 +10,7 @@ import KeetaClient
         do {
             _ = try await anchor.search(query: "invalid-username")
             Issue.record("Expected search for invalid username to fail")
-        } catch RequestError<AnchorError>.error(_, _) {
+        } catch RequestError<AnchorError>.error(_, _, _) {
             // expected
         } catch {
             Issue.record("Unexpected error: \(error)")
@@ -79,7 +79,7 @@ import KeetaClient
         do {
             try await anchor.claim(for: anotherAccount, username: username)
             Issue.record("Expected error when claiming already taken username")
-        } catch RequestError<AnchorError>.error(_, _) {
+        } catch RequestError<AnchorError>.error(_, _, _) {
             // expected
         } catch {
             Issue.record("Unexpected error: \(error)")

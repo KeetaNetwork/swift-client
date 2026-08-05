@@ -4,7 +4,9 @@ import KeetaClient
 
 extension KeetaApi {
     @discardableResult
-    func send(amount: BigInt, from fromAccount: Account, to toAccount: Account, config: NetworkConfig) async throws -> String {
+    func send(
+        amount: BigInt, from fromAccount: Account, to toAccount: Account, config: NetworkConfig, feeAccount: Account? = nil
+    ) async throws -> String {
         let previousBlockHash = try await balance(for: fromAccount).currentHeadBlock
         let send = try SendOperation(amount: TokenAmount(raw: amount), to: toAccount, token: config.baseToken)
         
@@ -16,7 +18,7 @@ extension KeetaApi {
         
         let result = try await publish(
             blocks: [sendBlock],
-            feeBlockBuilder: { try await BlockBuilder.feeBlock(for: $0, account: fromAccount, api: self) }
+            feeBlockBuilder: { try await BlockBuilder.feeBlock(for: $0, account: feeAccount ?? fromAccount, api: self) }
         )
         
         return result.staple.blocks.last!.hash

@@ -18,7 +18,7 @@ public enum KeyPairError: Error {
     case noPrivateKeyToSign
 }
 
-public struct KeyPair: Equatable, Codable, Hashable {
+public struct KeyPair: Equatable, Codable, Hashable, Sendable {
     public init(publicKey: String, privateKey: String?) {
         self.publicKey = publicKey
         self.privateKey = privateKey

@@ -117,7 +117,7 @@ public final class UsernameAnchor: Anchor {
         let response: ResolveHTTPResponse
         do {
             response = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
-        } catch RequestError<AnchorError>.error(_, let error) where error.name == "KeetaUsernameAnchorUserNotFoundError" {
+        } catch RequestError<AnchorError>.error(_, let error, _) where error.name == "KeetaUsernameAnchorUserNotFoundError" {
             return nil
         }
 

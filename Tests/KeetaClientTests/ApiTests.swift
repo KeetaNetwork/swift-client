@@ -12,7 +12,7 @@ import BigInt
     
     init() async throws {
         config = try .create(for: .test)
-        wellFundedAccount = try AccountBuilder.create(fromSeed: Self.wellFundedAccountSeed, index: 14)
+        wellFundedAccount = try AccountBuilder.create(fromSeed: Self.wellFundedAccountSeed, index: 15)
         print(wellFundedAccount.publicKeyString)
         
         // Try to recover well funded account if needed
@@ -145,7 +145,7 @@ import BigInt
                 _ = try await api.votes(for: [anotherSendBlock])
                 Issue.record("Shouldn't receive votes for a conflicting \(version) block")
                 return
-            } catch RequestError<KeetaErrorResponse>.error(_, let error) {
+            } catch RequestError<KeetaErrorResponse>.error(_, let error, _) {
                 #expect(error.type == .ledger)
                 #expect(error.code == .successorVoteExists)
             } catch {
@@ -153,7 +153,7 @@ import BigInt
             }
             
             // Recover temporary votes
-            let recoveredTemporaryVotes = try await api.recoverVotes(for: newAccount)
+            let recoveredTemporaryVotes = try await api.recoverVotes(for: newAccount).votes
             #expect(Set(temporaryVotes.map(\.id)) == Set(recoveredTemporaryVotes.map(\.id)))
             #expect(recoveredTemporaryVotes.allSatisfy { !$0.permanent })
             
@@ -176,7 +176,7 @@ import BigInt
             let permanentVotes = try await api.votes(for: blocksToPublish, temporaryVotes: recoveredTemporaryVotes)
             
             // Recover permanent votes
-            let recoveredTemporaryAndPermanentVotes = try await api.recoverVotes(for: newAccount)
+            let recoveredTemporaryAndPermanentVotes = try await api.recoverVotes(for: newAccount).votes
             #expect(recoveredTemporaryAndPermanentVotes.count == temporaryVotes.count + permanentVotes.count)
             let recoveredPermanentVotes = recoveredTemporaryAndPermanentVotes.filter { $0.permanent }
             #expect(Set(permanentVotes.map(\.id)) == Set(recoveredPermanentVotes.map(\.id)))
@@ -193,8 +193,9 @@ import BigInt
     
     @Test func noPendingBlockToRecover() async throws {
         let api = try createAPI()
-        let recoveredVotes = try await api.recoverVotes(for: wellFundedAccount)
-        #expect(recoveredVotes.isEmpty, "There shouldn't be any votes to recover: \(recoveredVotes)")
+        let recovered = try await api.recoverVotes(for: wellFundedAccount)
+        #expect(recovered.votes.isEmpty, "There shouldn't be any votes to recover: \(recovered.votes)")
+        #expect(recovered.errors.isEmpty, "There shouldn't be any errors: \(recovered.errors)")
     }
     
     @Test func api_publishManually() async throws {
@@ -243,12 +244,12 @@ import BigInt
         let api = try createAPI()
         try await api.updateRepresentatives()
         
-        api.reps.forEach {
+        await api.reps.forEach {
             #expect($0.weight != nil, "Expected rep \($0.address) to have weight")
         }
         
-        let preferredRep = api.preferredRep
-        let otherReps = api.reps.filter { $0.address != preferredRep.address }
+        let preferredRep = await api.preferredRep
+        let otherReps = await api.reps.filter { $0.address != preferredRep.address }
         
         let highestWeight = try #require(preferredRep.weight)
         #expect(otherReps.allSatisfy { ($0.weight ?? 0) <= highestWeight })
@@ -301,7 +302,7 @@ import BigInt
             } catch KeetaApiError.noVotes(let errors) {
                 let error = try #require(errors.first)
                 
-                if case RequestError<KeetaErrorResponse>.error(_, let error) = error {
+                if case RequestError<KeetaErrorResponse>.error(_, let error, _) = error {
                     #expect(error.type == .ledger)
                     #expect(error.code == .ledgerIdempotentKeyAlreadyExists)
                 } else {

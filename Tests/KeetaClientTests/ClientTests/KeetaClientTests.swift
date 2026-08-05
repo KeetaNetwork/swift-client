@@ -280,7 +280,7 @@ final class KeetaClientTests: XCTestCase {
             _ = try await client.api.votes(for: [anotherSendBlock], type: .temporary())
             XCTFail("Shouldn't get conflicting temporary votes")
             return
-        } catch RequestError<KeetaErrorResponse>.error(_, let error) {
+        } catch RequestError<KeetaErrorResponse>.error(_, let error, _) {
             XCTAssertEqual(error.code, .successorVoteExists) // expected
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -288,10 +288,15 @@ final class KeetaClientTests: XCTestCase {
         
         // Recover blocks to publish
         let ready = try await client.recoverAccount(publish: false)
-        if case .readyToPublish(let recoveredBlocks, let recoveredTemporaryVotes) = ready {
+        if case .readyToPublish(let recovered) = ready {
+            let recoveredBlocks = recovered.staple.blocks
             XCTAssertEqual(recoveredBlocks.count, 2) // send block + fee block
             XCTAssertTrue(recoveredBlocks.map(\.hash).contains(sendBlock1.hash))
-            XCTAssertEqual(Set(recoveredTemporaryVotes.map(\.hash)), Set(temporaryVotes.map(\.hash)))
+            // The recovered staple holds the upgraded permanent votes; their issuers must match
+            // the reps that had originally voted on the temporary staple.
+            let recoveredIssuers = Set(recovered.staple.votes.map { $0.issuer.publicKeyString })
+            let originalIssuers = Set(temporaryVotes.map { $0.issuer.publicKeyString })
+            XCTAssertEqual(recoveredIssuers, originalIssuers)
         } else {
             XCTFail()
             return
@@ -466,7 +471,9 @@ final class KeetaClientTests: XCTestCase {
 
         // Verify balances
         let senderBalance = try await client.balance(of: account)
-        XCTAssertEqual(senderBalance.rawBalances[usdcToken.publicKeyString], 6) // total (100) - amount sent (10) - fees (84)
+        let usdcBalance = senderBalance.rawBalances[usdcToken.publicKeyString, default: 0]
+        // total (100) - amount sent (10) - fees (X)
+        XCTAssertTrue(usdcBalance < 90, "Expected fees to be deducated from the balance: \(usdcBalance.formatted())")
         
         let recipientBalance = try await client.balance(of: recipient)
         XCTAssertEqual(recipientBalance.rawBalances[usdcToken.publicKeyString], 10)

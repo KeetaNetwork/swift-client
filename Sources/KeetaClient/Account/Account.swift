@@ -17,7 +17,7 @@ public enum AccountError: Error, Equatable {
     case unknownASN1ECDSAOID(String)
 }
 
-public struct Account: Codable, Hashable {
+public struct Account: Codable, Hashable, Sendable {
     
     public typealias PublicKeyAndType = [UInt8]
     
@@ -172,7 +172,7 @@ public struct Account: Codable, Hashable {
 
 extension Account {
     
-    public enum KeyAlgorithm: Int, Codable, Hashable {
+    public enum KeyAlgorithm: Int, Codable, Hashable, Sendable {
         case ECDSA_SECP256K1
         case ED25519
         case NETWORK

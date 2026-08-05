@@ -8,5 +8,5 @@ public enum RequestError<T>: Error {
     case unauthorized
     case invalidResponse(statusCode: Int, String?)
     case unknownError(statusCode: Int, response: String?, error: Error)
-    case error(statusCode: Int, error: T)
+    case error(statusCode: Int, error: T, body: Data)
 }
