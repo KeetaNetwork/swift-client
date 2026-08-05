@@ -121,6 +121,15 @@ public struct Vote {
     }
 }
 
+public extension Vote {
+    /// True when this vote requires a fee operation in the fee block.
+    /// Votes whose fee allows a zero-amount option may be satisfied without payment.
+    var requiresFee: Bool {
+        guard let fee else { return false }
+        return !fee.hasZeroAmountOption
+    }
+}
+
 public extension [Vote] {
     var fees: [Fee] {
         compactMap { $0.fee }
@@ -131,6 +140,14 @@ public extension [Vote] {
     }
 
     var requiresFees: Bool {
-        contains { $0.fee != nil }
+        contains(where: \.requiresFee)
+    }
+
+    /// Deduplicates votes by issuer, keeping the latest-expiring vote per issuer.
+    /// Used during account recovery to collapse the mixed `side`-vote response (perm + temp) into a canonical "best vote per rep" set.
+    func latestVotePerIssuer() -> [Vote] {
+        Dictionary(grouping: self) { $0.issuer.publicKeyString }
+            .values
+            .compactMap { $0.max { $0.validityTo < $1.validityTo } }
     }
 }

@@ -143,4 +143,46 @@ public struct Fee {
             return entry.token?.publicKeyString == token.publicKeyString
         }
     }
+
+    /// True when paying this fee is optional because at least one entry has amount=0.
+    /// Reps emit zero-amount entries on quotes/short votes to signal that no fee block is required.
+    public var hasZeroAmountOption: Bool {
+        entries.contains { $0.amount == 0 }
+    }
+
+    /// Total fee amount per token across the given fees.
+    /// When `supportedByAllVotes` is true, only includes tokens supported by every fee
+    /// (intersection of each fee's accepted tokens). When false, takes the union.
+    /// Callers must pre-filter fees whose `hasZeroAmountOption` is true if payment for
+    /// those should not be counted toward the total.
+    public static func totalFees(
+        _ fees: [Fee],
+        baseToken: Account,
+        supportedByAllVotes: Bool
+    ) -> [String: BigInt] {
+        guard !fees.isEmpty else { return [:] }
+
+        let tokenKeysPerFee = fees.map { fee in
+            fee.entries.map { ($0.token ?? baseToken).publicKeyString }
+        }
+
+        var viableTokens = Set(tokenKeysPerFee[0])
+        for keys in tokenKeysPerFee.dropFirst() {
+            if supportedByAllVotes {
+                viableTokens.formIntersection(keys)
+            } else {
+                viableTokens.formUnion(keys)
+            }
+        }
+
+        var result: [String: BigInt] = [:]
+        for fee in fees {
+            for entry in fee.entries {
+                let key = (entry.token ?? baseToken).publicKeyString
+                guard viableTokens.contains(key) else { continue }
+                result[key, default: 0] += entry.amount
+            }
+        }
+        return result
+    }
 }

@@ -7,7 +7,7 @@ enum BlockOperationBuilderError: Error {
 }
 
 public struct BlockOperationBuilder {
-    public static func create(from asn1: ASN1) throws -> BlockOperation {
+    public static func create(from asn1: ASN1, allowZeroAmount: Bool = false) throws -> BlockOperation {
         guard let tag = asn1.taggedValue else {
             throw BlockOperationBuilderError.invalidTag
         }
@@ -23,6 +23,10 @@ public struct BlockOperationBuilder {
             throw BlockOperationBuilderError.invalidSequence
         }
         
+        if type == .send {
+            return try SendOperation(from: sequence, allowZeroAmount: allowZeroAmount)
+        }
+
         let operationType: BlockOperation.Type = switch type {
         case .send: SendOperation.self
         case .setRep: SetRepOperation.self

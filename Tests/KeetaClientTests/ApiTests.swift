@@ -161,11 +161,11 @@ import BigInt
             let blocksToPublish: [Block]
             let totalFees: BigInt
             if recoveredTemporaryVotes.requiresFees {
-                let recoveredStaple = try VoteStaple.create(from: recoveredTemporaryVotes, blocks: [sendBlock])
                 let fee = try BlockBuilder.feeBlock(
-                    for: recoveredStaple, account: newAccount, network: config, previous: sendBlock.hash
+                    for: recoveredTemporaryVotes, account: newAccount, network: config, previous: sendBlock.hash
                 )
                 blocksToPublish = [sendBlock, fee]
+                let recoveredStaple = try VoteStaple.create(from: recoveredTemporaryVotes, blocks: [sendBlock])
                 totalFees = recoveredStaple.totalFees(baseToken: config.baseToken, supportedByAllVotes: true)[config.baseToken.publicKeyString] ?? 0
             } else {
                 blocksToPublish = [sendBlock]
@@ -220,9 +220,8 @@ import BigInt
         
         let blocksToPublish: [Block]
         if temporaryVotes.requiresFees {
-            let temporaryStaple = try VoteStaple.create(from: temporaryVotes, blocks: [sendBlock])
             let fee = try BlockBuilder.feeBlock(
-                for: temporaryStaple, account: wellFundedAccount, network: config, previous: sendBlock.hash
+                for: temporaryVotes, account: wellFundedAccount, network: config, previous: sendBlock.hash
             )
             blocksToPublish = [sendBlock, fee]
         } else {

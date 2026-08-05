@@ -145,35 +145,9 @@ public struct VoteStaple {
     
     /// Total fee amount per token option.
     /// When `supportedByAllVotes` is true, only includes tokens supported by every vote.
+    /// Votes whose fee allows a zero-amount option are excluded (see `Vote.requiresFee`).
     public func totalFees(baseToken: Account, supportedByAllVotes: Bool) -> [String: BigInt] {
-        let votesWithFees = votes.filter { $0.fee != nil }
-        guard !votesWithFees.isEmpty else { return [:] }
-
-        // Collect all token keys each vote supports
-        let tokenKeysPerVote = votesWithFees.map { vote in
-            vote.fee!.entries.map { ($0.token ?? baseToken).publicKeyString }
-        }
-
-        // Determine viable tokens
-        var viableTokens = Set(tokenKeysPerVote[0])
-        for keys in tokenKeysPerVote.dropFirst() {
-            if supportedByAllVotes {
-                viableTokens.formIntersection(keys)
-            } else {
-                viableTokens.formUnion(keys)
-            }
-        }
-
-        // Sum amounts per viable token
-        var result: [String: BigInt] = [:]
-        for vote in votesWithFees {
-            for entry in vote.fee!.entries {
-                let key = (entry.token ?? baseToken).publicKeyString
-                guard viableTokens.contains(key) else { continue }
-                result[key, default: 0] += entry.amount
-            }
-        }
-
-        return result
+        let payable = votes.filter(\.requiresFee).compactMap(\.fee)
+        return Fee.totalFees(payable, baseToken: baseToken, supportedByAllVotes: supportedByAllVotes)
     }
 }

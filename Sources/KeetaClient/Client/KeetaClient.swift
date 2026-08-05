@@ -132,7 +132,7 @@ public final class KeetaClient {
                 for: voteStaple,
                 account: accountToPayFees,
                 signer: options?.signer,
-                feeToken: selectedFeeToken,
+                feeToken: selectedFeeToken.map(BlockBuilder.FeeToken.dedicated) ?? .autoSelect,
                 network: self.config
             )
         }
@@ -263,7 +263,7 @@ public final class KeetaClient {
                     
                     switch operation.operationType {
                     case .send:
-                        let send = try operation.to(SendOperation.self)
+                        let send = try SendOperation(from: try operation.asn1Values(), allowZeroAmount: block.rawData.purpose == .fee)
                         let toAccount = try Account(publicKeyAndType: send.to)
                         let isIncoming = toAccount.publicKeyString == account.publicKeyString
                         

@@ -261,7 +261,10 @@ public struct Block {
         guard let operationsSequence = sequence[8 - offset].sequenceValue else {
             throw BlockError.invalidOperationsSequence
         }
-        let operations = try operationsSequence.map { try BlockOperationBuilder.create(from: $0) }
+        
+        let operations = try operationsSequence.map {
+            try BlockOperationBuilder.create(from: $0, allowZeroAmount: purpose == .fee)
+        }
         
         let signatureContainer = sequence[9 - offset]
         let signature: BlockSignature

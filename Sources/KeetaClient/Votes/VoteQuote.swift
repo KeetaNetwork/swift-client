@@ -1,5 +1,6 @@
-import PotentASN1
+import BigInt
 import Foundation
+import PotentASN1
 
 public enum VoteQuoteError: Error {
     case invalidPermanentVote
@@ -82,5 +83,16 @@ public struct VoteQuote {
     
     public func base64String() -> String {
         data.base64EncodedString()
+    }
+}
+
+public extension VoteQuote {
+    var requiresFee: Bool { !fee.hasZeroAmountOption }
+}
+
+public extension Array where Element == VoteQuote {
+    func totalFees(baseToken: Account, supportedByAllVotes: Bool) -> [String: BigInt] {
+        let payable = filter(\.requiresFee).map(\.fee)
+        return Fee.totalFees(payable, baseToken: baseToken, supportedByAllVotes: supportedByAllVotes)
     }
 }
