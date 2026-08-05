@@ -102,7 +102,7 @@ public struct AnchorOperation {
             throw AnchorOperationError.missingUrlParameters(remainingParameters)
         }
         
-        var resolved = url
+        var resolved = url.removingPercentEncoding ?? url
         
         for (key, value) in parameters {
             resolved = resolved.replacingOccurrences(of: "{\(key)}", with: value)
