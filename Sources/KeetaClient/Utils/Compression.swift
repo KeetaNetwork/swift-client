@@ -29,7 +29,24 @@ func compress(_ data: Data) -> Data {
     
     buffer.deallocate()
     
+    // Append Adler-32 checksum (required by zlib format, big-endian)
+    let checksum = adler32(data)
+    compressedData.append(contentsOf: withUnsafeBytes(of: checksum.bigEndian) { Array($0) })
+
     return compressedData
+}
+
+private func adler32(_ data: Data) -> UInt32 {
+    var a: UInt32 = 1
+    var b: UInt32 = 0
+    let mod: UInt32 = 65521
+
+    for byte in data {
+        a = (a + UInt32(byte)) % mod
+        b = (b + a) % mod
+    }
+
+    return (b << 16) | a
 }
 
 // Custom behavior dropping the first 2 bytes (zlib header)
