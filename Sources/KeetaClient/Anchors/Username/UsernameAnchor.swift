@@ -11,6 +11,13 @@ public enum UsernameAnchorError: Error {
     case resolvedUsernameMismatch
     case providerIdMismatch
     case authenticationNotSupported
+
+    case usernameAlreadyTaken
+
+    enum ServerError: String {
+        case userNotFound = "KeetaUsernameAnchorUserNotFoundError"
+        case usernameAlreadyTaken = "KeetaUsernameAnchorUsernameAlreadyTakenError"
+    }
 }
 
 public final class UsernameAnchor: Anchor {
@@ -25,11 +32,18 @@ public final class UsernameAnchor: Anchor {
     public let name: String
     public let usernamePattern: String?
     public let operations: [Operation: AnchorOperation]
+    public let acceptedIssuerDNs: [[AnchorIssuerDistinguishedName]]?
 
-    public init(name: String, usernamePattern: String?, operations: [Operation: AnchorOperation]) throws {
+    public init(
+        name: String,
+        usernamePattern: String?,
+        operations: [Operation: AnchorOperation],
+        acceptedIssuerDNs: [[AnchorIssuerDistinguishedName]]? = nil
+    ) throws {
         self.name = name
         self.usernamePattern = usernamePattern
         self.operations = operations
+        self.acceptedIssuerDNs = acceptedIssuerDNs
 
         try validateOperations([.claim, .release, .search])
     }
@@ -48,8 +62,14 @@ public final class UsernameAnchor: Anchor {
 
             let usernamePattern = provider["usernamePattern"] as? String
             let operations: [Operation: AnchorOperation] = try AnchorOperation.parse(from: provider)
+            let acceptedIssuerDNs = try AnchorIssuerDistinguishedName.parseList(provider["acceptedIssuerDNs"])
 
-            let anchor = try UsernameAnchor(name: providerName, usernamePattern: usernamePattern, operations: operations)
+            let anchor = try UsernameAnchor(
+                name: providerName,
+                usernamePattern: usernamePattern,
+                operations: operations,
+                acceptedIssuerDNs: acceptedIssuerDNs
+            )
             anchors.append(anchor)
         }
 
@@ -58,9 +78,9 @@ public final class UsernameAnchor: Anchor {
 
     // MARK: - Validation
 
-    static let delimiter: Character = "$"
-    static let usernameMinLength = 1
-    static let usernameMaxLength = 256
+    public static let delimiter: Character = "$"
+    public static let usernameMinLength = 1
+    public static let usernameMaxLength = 256
 
     public func validateUsername(_ username: String) throws {
         if username.count < Self.usernameMinLength || username.count > Self.usernameMaxLength {
@@ -88,6 +108,10 @@ public final class UsernameAnchor: Anchor {
         "\(username)\(delimiter)\(providerID)"
     }
 
+    public func global(username: String) -> String {
+        Self.formatGloballyIdentifiable(username: username, providerID: name)
+    }
+    
     public static func parseGloballyIdentifiable(_ input: String) -> (username: String, providerID: String)? {
         guard let separatorIndex = input.lastIndex(of: delimiter) else { return nil }
         let username = String(input[input.startIndex..<separatorIndex])
@@ -117,7 +141,7 @@ public final class UsernameAnchor: Anchor {
         let response: ResolveHTTPResponse
         do {
             response = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
-        } catch RequestError<AnchorError>.error(_, let error, _) where error.name == "KeetaUsernameAnchorUserNotFoundError" {
+        } catch RequestError<AnchorError>.error(_, let error, _) where error.name == UsernameAnchorError.ServerError.userNotFound.rawValue {
             return nil
         }
 
@@ -207,7 +231,14 @@ public final class UsernameAnchor: Anchor {
 
         let endpoint = KeetaEndpoint(url: url.absoluteString, method: .post, body: body)
 
-        let response: ClaimHTTPResponse = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
+        let response: ClaimHTTPResponse
+        do {
+            response = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
+        } catch RequestError<AnchorError>.error(_, let error, _) where error.name == UsernameAnchorError.ServerError.usernameAlreadyTaken.rawValue {
+            throw UsernameAnchorError.usernameAlreadyTaken
+        } catch {
+            throw AnchorCertificateRequiredError.promote(error)
+        }
 
         guard response.ok else { throw UsernameAnchorError.responseNotOk }
 
@@ -235,7 +266,12 @@ public final class UsernameAnchor: Anchor {
 
         let endpoint = KeetaEndpoint(url: url.absoluteString, method: .post, body: body)
 
-        let response: ReleaseHTTPResponse = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
+        let response: ReleaseHTTPResponse
+        do {
+            response = try await sendRequest(to: endpoint, error: AnchorError.self, decoder: JSONDecoder())
+        } catch {
+            throw AnchorCertificateRequiredError.promote(error)
+        }
 
         guard response.ok else { throw UsernameAnchorError.responseNotOk }
 

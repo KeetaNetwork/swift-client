@@ -4,8 +4,14 @@ import KeetaClient
 
 @Suite(.serialized) struct UsernameAnchorTests {
 
+    private func anchor() async throws -> UsernameAnchor {
+        let anchors = try await AnchorResolver.usernameAnchors(for: .test)
+        let anchor = try #require(anchors.first)
+        return anchor
+    }
+    
     @Test func searchInvalidUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
 
         do {
             _ = try await anchor.search(query: "invalid-username")
@@ -18,7 +24,7 @@ import KeetaClient
     }
 
     @Test func searchUnclaimedUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let username = randomUsername()
 
         let results = try await anchor.search(query: username)
@@ -26,7 +32,7 @@ import KeetaClient
     }
 
     @Test func claimProviderIdMismatch() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let username = randomUsername()
 
@@ -41,7 +47,7 @@ import KeetaClient
     }
 
     @Test func claimAndResolve() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let username = randomUsername()
 
@@ -51,11 +57,11 @@ import KeetaClient
         let resolution = try #require(try await anchor.resolve(account: account))
         #expect(resolution.username == username)
         #expect(resolution.account == account.publicKeyString)
-        #expect(resolution.providerID == "dev")
+        #expect(resolution.providerID == "usernames.test.keeta.com")
     }
 
     @Test func searchClaimedUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let username = randomUsername()
 
@@ -69,7 +75,7 @@ import KeetaClient
     }
 
     @Test func claimAlreadyTakenUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let anotherAccount = try AccountBuilder.new()
         let username = randomUsername()
@@ -79,7 +85,7 @@ import KeetaClient
         do {
             try await anchor.claim(for: anotherAccount, username: username)
             Issue.record("Expected error when claiming already taken username")
-        } catch RequestError<AnchorError>.error(_, _, _) {
+        } catch UsernameAnchorError.usernameAlreadyTaken {
             // expected
         } catch {
             Issue.record("Unexpected error: \(error)")
@@ -87,7 +93,7 @@ import KeetaClient
     }
 
     @Test func transferUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let anotherAccount = try AccountBuilder.new()
         let username = randomUsername()
@@ -110,7 +116,7 @@ import KeetaClient
     }
 
     @Test func releaseUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
         let username = randomUsername()
 
@@ -124,30 +130,38 @@ import KeetaClient
     }
 
     @Test func resolveUnclaimedUsername() async throws {
-        let anchor = try devUsernameAnchor()
+        let anchor = try await anchor()
         let account = try AccountBuilder.new()
 
         let resolution = try await anchor.resolve(account: account)
         #expect(resolution == nil)
     }
 
+    @Test func searchMultipleResults() async throws {
+        let anchor = try await anchor()
+        let prefix = randomUsername()
+
+        let account1 = try AccountBuilder.new()
+        let account2 = try AccountBuilder.new()
+
+        let username1 = "\(prefix)_a"
+        let username2 = "\(prefix)_b"
+
+        try await anchor.claim(for: account1, username: username1)
+        try await anchor.claim(for: account2, username: username2)
+
+        let results = try await anchor.search(query: prefix)
+
+        #expect(results.count >= 2)
+
+        let usernames = Set(results.map(\.username))
+        #expect(usernames.contains(username1))
+        #expect(usernames.contains(username2))
+    }
+
     // MARK: - Helpers
 
     private func randomUsername() -> String {
         "test_swift_\(Int.random(in: 1..<9999999))"
-    }
-
-    private func devUsernameAnchor() throws -> UsernameAnchor {
-        let baseURL = "https://username-anchor.dev2.api.keeta.com"
-        let authRequired: [AnchorOperation.Option] = [.authentication(type: .required, method: .account)]
-
-        let operations: [UsernameAnchor.Operation: AnchorOperation] = [
-            .resolve: AnchorOperation(url: baseURL + "/api/resolve/{toResolve}", parameters: ["toResolve"], options: []),
-            .claim: AnchorOperation(url: baseURL + "/api/claim", parameters: [], options: authRequired),
-            .release: AnchorOperation(url: baseURL + "/api/release", parameters: [], options: authRequired),
-            .search: AnchorOperation(url: baseURL + "/api/search", parameters: [], options: [])
-        ]
-
-        return try .init(name: "dev", usernamePattern: nil, operations: operations)
     }
 }
