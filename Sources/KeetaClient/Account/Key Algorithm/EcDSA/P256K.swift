@@ -38,7 +38,7 @@ struct EcDSA_P256K: KeyCreateable, Signable, Verifiable {
         let signature = try P256K.Signing.ECDSASignature(compactRepresentation: signature)
         let publicKey = try P256K.Signing.PublicKey(dataRepresentation: key, format: .compressed)
         
-        return publicKey.isValidSignature(signature, for: HashDigest(data.bytes))
+        return try publicKey.isValidSignature(signature, for: HashDigest(data.bytes))
     }
     
     static func signatureFromDER(_ signature: Signature) throws -> Signature {
