@@ -32,12 +32,10 @@ public enum NetworkAlias: String, CaseIterable {
         "wss://rep\(number).\(self).network.api.keeta.com/p2p"
     }
     
-    public func keetaRepAddress(number: Int = 1) -> String {
-        let addresses = switch self {
+    public var keetaRepAddresses: [String] {
+        switch self {
         case .test: [
             "keeta_aabi4bd3f7jrt67mxcq44ozj65bh4bp2mygmrkedxggu2rxwn2ztuw3b6exivbq",
-            "keeta_aab3cxegizwhtim3zlyuwjhiqd5ikkhxg42smhwc3wx6yn7ep2t6lwo6emvw4wa",
-            "keeta_aabznoicrzvte6ql5rxbgugmfrjqubbnjuo5l6ivopowy4rpkqgs5fco3oaezcq",
             "keeta_aabf7dz5asq2n2lrldct33x2ww65cophxp7egfiixbb7tbyat5r3kcbcez7ftpi"
         ]
         case .main: [
@@ -47,7 +45,9 @@ public enum NetworkAlias: String, CaseIterable {
             "keeta_aablpogflko72eusdhuuqgsto2rwcvy2m5mo5snmvrmbacz3qczwjtwpmzf5ufq"
         ]
         }
-        
-        return addresses[number - 1]
+    }
+    
+    public func keetaRepAddress(number: Int = 1) -> String {
+        keetaRepAddresses[number - 1]
     }
 }
