@@ -9,7 +9,7 @@ public struct NetworkConfig {
         let baseToken = try AccountBuilder.generateBaseAddresses(for: network).baseToken
         
         let baseTokenDecimals = switch network {
-        case .test: 9
+        case .test: 18
         case .main: 18
         }
         
@@ -18,7 +18,7 @@ public struct NetworkConfig {
         case .main: nil
         }
         
-        let numberOfReps = 4
+        let numberOfReps = network.keetaRepAddresses.count
         
         return .init(
             network: network,

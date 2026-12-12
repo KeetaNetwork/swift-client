@@ -176,7 +176,7 @@ final class KeetaClientTests: XCTestCase {
         XCTAssertEqual(info.name, "KTA")
         XCTAssertEqual(info.description?.isEmpty, false)
         XCTAssertTrue(info.supply > 1_000_000_000)
-        XCTAssertEqual(info.decimalPlaces, 9)
+        XCTAssertEqual(info.decimalPlaces, 18)
     }
     
     func test_tokenIcon() async throws {
