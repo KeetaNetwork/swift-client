@@ -7,7 +7,8 @@ public extension Block {
     /// signature (which differ between two attempts of the same intent).
     func representsSameOperation(as other: Block) -> Bool {
         guard rawData.account.publicKeyString == other.rawData.account.publicKeyString else { return false }
-        guard rawData.previous == other.rawData.previous else { return false }
+        // Parsed blocks carry a lowercase `previous`, built blocks an uppercase one
+        guard rawData.previous.lowercased() == other.rawData.previous.lowercased() else { return false }
 
         guard let lhs = try? rawData.operations.map({ try $0.tagged() }),
               let rhs = try? other.rawData.operations.map({ try $0.tagged() }) else {

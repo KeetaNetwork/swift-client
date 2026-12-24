@@ -34,6 +34,35 @@ final class BlockSameOperationTests: XCTestCase {
         XCTAssertTrue(attempt1.representsSameOperation(as: attempt2))
     }
 
+    // Recovery compares blocks parsed from the network with blocks built locally. Parsing yields a
+    // lowercase `previous`, the builder an uppercase one.
+    func test_sameOperationParsedFromNetwork_matches() throws {
+        let signer = try AccountBuilder.create(fromSeed: seed, index: 0, algorithm: .ED25519)
+        let recipient = try AccountBuilder.create(fromSeed: seed, index: 1, algorithm: .ED25519)
+        let previous = try openingBlock(signer: signer).hash
+
+        for version in [Block.Version.v1, .v2] {
+            // `nil` covers the first block of an account
+            for previous in [previous, nil] {
+                let stuck = try BlockBuilder(version: version)
+                    .start(from: previous, network: 0)
+                    .add(signer: signer)
+                    .add(operation: SendOperation(amount: TokenAmount(raw: 10), to: recipient, token: baseToken))
+                    .seal(created: t1)
+                let retry = try BlockBuilder(version: version)
+                    .start(from: previous, network: 0)
+                    .add(signer: signer)
+                    .add(operation: SendOperation(amount: TokenAmount(raw: 10), to: recipient, token: baseToken))
+                    .seal(created: t2)
+                let recovered = try Block.create(from: stuck.base64String())
+
+                XCTAssertEqual(recovered.hash, stuck.hash)
+                XCTAssertTrue(recovered.representsSameOperation(as: retry), "Version: \(version)")
+                XCTAssertTrue(retry.representsSameOperation(as: recovered), "Version: \(version)")
+            }
+        }
+    }
+
     func test_differentAmount_doesNotMatch() throws {
         let signer = try AccountBuilder.create(fromSeed: seed, index: 0, algorithm: .ED25519)
         let recipient = try AccountBuilder.create(fromSeed: seed, index: 1, algorithm: .ED25519)
