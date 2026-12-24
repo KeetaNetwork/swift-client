@@ -20,10 +20,11 @@ public struct NumbersConverter {
         } else {
             let stringValue = NSDecimalNumber(decimal: Decimal(string: "\(value)")!).stringValue
             let parts = stringValue.split(separator: ".")
-            let fractions = parts[1].prefix(decimals).count
-            let remainingFractions = decimals - fractions
+            let fractions = parts[1].prefix(decimals)
+            let remainingFractions = decimals - fractions.count
             let multiplier = remainingFractions > 0 ? BigInt(10).power(remainingFractions) : 1
-            return BigInt(value * pow(10, Double(fractions))) * multiplier
+            // Scale the digits, not the Double: 4.35 * 100 is 434.99999999999994 and would lose a unit
+            return BigInt(String(parts[0] + fractions))! * multiplier
         }
     }
     

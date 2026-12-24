@@ -62,6 +62,30 @@ final class NumbersConverterTests: XCTestCase {
             XCTAssertEqual(NumbersConverter.toBigInt(human, decimals: decimals), raw, "Decimals: \(decimals)")
         }
     }
+    
+    func test_toBigInt_isExact() {
+        // Scaling these as a Double lands just below the expected integer, e.g. 4.35 * 100 = 434.99999999999994
+        let examples: [(Double, Int, BigInt)] = [
+            (4.35, 18, BigInt("4350000000000000000")),
+            (0.29, 6, BigInt(290_000)),
+            (1.005, 3, BigInt(1_005)),
+            (-4.35, 18, BigInt("-4350000000000000000")),
+            (-0.29, 2, BigInt(-29)),
+            
+            // Too many decimals, will be cut off
+            (4.359, 2, BigInt(435)),
+            (-0.0000001, 6, BigInt(0))
+        ]
+        
+        for (value, decimals, expected) in examples {
+            XCTAssertEqual(NumbersConverter.toBigInt(value, decimals: decimals), expected, "\(value), decimals: \(decimals)")
+        }
+        
+        for cents in 1..<1_000 {
+            let value = Double(cents) / 100
+            XCTAssertEqual(NumbersConverter.toBigInt(value, decimals: 2), BigInt(cents), "\(value)")
+        }
+    }
 }
 
 extension Double {
